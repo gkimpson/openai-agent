@@ -7,6 +7,7 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
 use JetBrains\PhpStorm\NoReturn;
+use function Laravel\Prompts\spin;
 use function Laravel\Prompts\text;
 
 #[Signature('chat')]
@@ -20,7 +21,10 @@ class ChatCommand extends Command
     {
         $prompt = text('What is own your mind?', required: true);
 
-        $response = $this->runModel($prompt);
+        $response = spin(
+            fn () => $this->runModel($prompt),
+            'Hmm...thinking about that.'
+        );
 
         $this->info($response['output'][0]['content'][0]['text']);
     }
