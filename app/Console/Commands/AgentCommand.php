@@ -15,6 +15,8 @@ class AgentCommand extends Command
 {
     protected array $history = [];
 
+    protected ?string $previousResponseId = null;
+
     /**
      * Execute the console command.
      */
@@ -33,20 +35,22 @@ class AgentCommand extends Command
                     fn () => $this->runModel(),
                     'Hmm...thinking about that.'
                 );
-                dump($response);
+
+                $this->previousResponseId = $response['id'];
 
                 if ($response['output'][0]['type'] === 'function_call') {
                     $call = $response['output'][0];
 
                     if ($call['name'] === 'get_current_time') {
                         $this->history[] = [
-                            'type' => 'function_call_output',
-                            'call_id' => $call['id'],
+                            'type' => 'custom_tool_call_output',
+                            'call_id' => $call['call_id'],
                             'output' => now()->toTimeString()
                         ];
                     }
                 } else {
                     $this->info($response['output'][0]['content'][0]['text']);
+                    break;
                 }
             }
         }
@@ -59,19 +63,25 @@ class AgentCommand extends Command
      */
     public function runModel(): mixed
     {
-        return Http::withToken(config('services.openai.key'))
-            ->post('https://api.openai.com/v1/chat/responses', [
-                'model' => 'gpt-5.4-nano',
-                'instructions' => 'You are a helpful assistant.',
-                'input' => $this->history,
-                'tools' => [
-                    [
-                        'type' => 'function',
-                        'name' => 'get_current_time',
-                        'description' => 'Get the current time as an ISO 8601 string.',
-                    ]
+        $payload = [
+            'model' => 'gpt-4o-mini',
+            'instructions' => 'You are a helpful assistant.',
+            'input' => $this->history,
+            'tools' => [
+                [
+                    'type' => 'function',
+                    'name' => 'get_current_time',
+                    'description' => 'Get the current time.',
                 ]
-            ])
+            ]
+        ];
+
+        if ($this->previousResponseId) {
+            $payload['previous_response_id'] = $this->previousResponseId;
+        }
+
+        return Http::withToken(config('services.openai.key'))
+            ->post('https://api.openai.com/v1/responses', $payload)
             ->throw()
             ->json();
     }
